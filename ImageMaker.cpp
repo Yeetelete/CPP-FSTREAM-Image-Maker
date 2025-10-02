@@ -1,7 +1,6 @@
 #include <iostream>
 #include <fstream>
 #include <filesystem>
-#include <random>
 using namespace std;
 
 /** 
@@ -26,16 +25,12 @@ void writePPM(const string& fileName, const int& width, const int& height){
     }
     cout << "Writing to: " << filesystem::absolute(fileName) << "\n";
 
-    // Random numbers for variable gradients
-    random_device rd;
-    mt19937 gen(rd());
-    uniform_int_distribution<int> dist(0,255);
-
     // Setting ppm parameters 
     outFS << "P3" << endl;
     outFS << width << " " << height << endl;
     outFS << 255 << endl;
 
+    // TODO: Make scalable with larger images
     // Loop to write the color values to the ppm file
     for (int x = 0; x < height; ++x){
         for (int y = 0; y < width; y++){
@@ -141,6 +136,37 @@ void infoHeader(ostream& outFS, const uint32_t& width, const uint32_t& height){
     outFS.write(reinterpret_cast<const char*>(&importantColors), 4);
 }
 
+
+/**
+ * Function to get rgb arguments and colorscale
+ * 
+ * @param r   Red color starting point
+ * @param g   Green color starting point
+ * @param b   Blue color starting point
+ * @param max Max variable difference, eg. 0-255 per gradient
+ * @pre Empty or filled values will be overwritten
+ * @post Updates r, b, b, and maximum values for gradient generation 
+**/
+void getColorVal(uint8_t& r, uint8_t& g, uint8_t& b, int& max){
+    // Taking colors and values from input
+    // Red
+    cout << "Enter the starting value for red: ";
+    cin >> r;
+
+    // Green
+    cout << "Enter the starting value for green: ";
+    cin >> g;
+
+    // Blue
+    cout << "Enter the starting value for blue: ";
+    cin >> b;
+
+    // Max value
+    cout << "Enter the maximum value for colors, eg. 255 for a 0-255 color range: ";
+    cin >> max;
+}
+
+
 /** 
  * Instead of writing a ppm file this one does bmp file 
  *
@@ -165,12 +191,6 @@ void writeBMP(const string& fileName, const uint32_t& width, const uint32_t& hei
     }
     cout << "Writing to: " << filesystem::absolute(fileName) << "\n";
 
-
-    // Random numbers for variable gradients
-    random_device rd;
-    mt19937 gen(rd());
-    uniform_int_distribution<int> dist(0,255);
-
     // Cleans up the function code, writes the file header of the bmp file
     fileHeader(outFS, width, height);
     // Second part, info header
@@ -181,52 +201,55 @@ void writeBMP(const string& fileName, const uint32_t& width, const uint32_t& hei
     uint32_t padSize  = (4 - (rowBytes % 4)) % 4;
     uint8_t  pad[3]   = {0,0,0};
 
-    // Setting random values in order to have pretty colors in the image
-    int randomx = dist(gen), randomy = dist(gen), tempValx = randomx;
-
+    // Different variables needed for later
     // Boolean for smooth gradients (useful for resolutions above 255)
-    bool bouncerx = false, bouncery = false;
+    bool bouncerRed = false, bouncerBlue = false, bouncerGreen;
+    
 
-    // Making the r, g, b values exist to the code
-    uint8_t r = 0, g = 0, b = 0;
-    int sx = randomx, sy = randomy;
+    // Making the r, g, b values exist to the code along with the max gradient value
+    uint8_t defaultRed = 0, defaultGreen = 0, defaultBlue = 0;
+    int max = 0;
+
+    getColorVal(defaultRed, defaultGreen, defaultBlue, max);
+
+    uint8_t r = defaultRed, g = defaultGreen, b = defaultBlue;
+    
 
 
     // After all of that work we can finally get to the juicy part!
     for (uint32_t y = 0; y < height; ++y){
         // Vertical gradient within bounding box of 0-255
-        if (!bouncery){
-                ++sy;
-                bouncery = (sy >= 255);
+        if (!bouncerBlue){
+                ++b;
+                bouncerBlue = (b >= max);
             }
         else {
-                --sy;
-                bouncery = !(sy <= 0);
+                --b;
+                bouncerBlue = !(b <= 0);
         }
 
         for (uint32_t x = 0; x < width; ++x){
             // Some boolean expressions to keep colors in bounds and smooth
-            if (!bouncerx){
-                ++sx;
-                bouncerx = (sx >= 255);
+            if (!bouncerRed){
+                ++r;
+                bouncerRed = (r >= max);
             }
             else {
-                --sx;
-                bouncerx = !(sx <= 0);
+                --r;
+                bouncerRed = !(r <= 0);
             }     
             
-            // cout << sx << " ";
-            r = static_cast<uint8_t>(sx);
+            r = static_cast<uint8_t>(r);
             // r = 0;
             
             // Horizontal gradient
-            g = static_cast<uint8_t>((sx + sy) / 2);
+            g = static_cast<uint8_t>((r + b) / 2);
             
             // Shape? Arrows??
-            // g = static_cast<uint8_t>(x % (sy + 1));
+            // g = static_cast<uint8_t>(x % (b + 1));
 
 
-            b = static_cast<uint8_t>(sy);
+            b = static_cast<uint8_t>(b);
             // b = 0;
 
             // Written as BGR instead of RGB becasue Microsoft
@@ -235,9 +258,9 @@ void writeBMP(const string& fileName, const uint32_t& width, const uint32_t& hei
             outFS.write(reinterpret_cast<const char*>(&r), 1);
 
         }
-        sx = randomx;
+        r = defaultRed;
         // sy = randomy;
-        bouncerx = false;
+        bouncerRed = false;
         // cout << sx << " y: " << y << endl;
         // Padding so big Micro does not get angry
         outFS.write(reinterpret_cast<const char*>(pad), padSize);
